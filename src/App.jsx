@@ -1,71 +1,98 @@
 import {useState,useRef,useEffect} from 'react';
 import {CATEGORIES,BY_ID} from './shapes.js';
-import {draw} from './render.js';
+import {render,dims,geom,sections,origLong} from './render.js';
 import {makeShapes} from './scatter.js';
+import Crop,{CROP_PRESETS} from './Crop.jsx';
 
 const DENS=[['Very Low',12],['Low',30],['Medium',65],['High',120],['Very High',220]];
 const SIZES=[['Small',.025],['Medium',.045],['Large',.08]];
 const COLORS=['#ffffff','#000000','#f5ecd7','#d4af37','#ffd1dc','#bde0fe','#c1f0c1'];
 const BLENDS=[['source-over','Normal'],['soft-light','Soft'],['overlay','Subtle'],['hard-light','High contrast']];
 const DISTS=[['random','Random'],['cluster','Clustered'],['top','Top-heavy'],['bottom','Bottom-heavy'],['edge','Edge-focused'],['balanced','Balanced']];
+const RATIOS=[[.3,'30:70'],[.4,'40:60'],[.5,'50:50'],[.6,'60:40'],[.7,'70:30']];
+const LAYOUTS=[['L','Photo left'],['R','Photo right'],['T','Photo top'],['B','Photo bottom']];
+const DEF={split:false,canvas:'original',vertical:true,photoFirst:false,ratio:.5,bg:'#ffffff',flipH:false,flipV:false,ax:.5,ay:.5,zoom:1,crop:null};
+const IC={shapes:'M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.5l-5.4 3 1.2-6L3.3 9.3l6.1-.7z',crop:'M6 2v14h14M2 6h14v14',
+ flipH:'M12 3v18M8 7l-5 5 5 5zM16 7l5 5-5 5z',flipV:'M3 12h18M7 8l5-5 5 5zM7 16l5 5 5-5z',split:'M3 4h18v16H3zM12 4v16',
+ realign:'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3',
+ original:'M4 5h16v14H4zM7 16l3-4 3 3 2-2 3 3',portrait:'M7 3h10v18H7z',landscape:'M3 7h18v10H3z',square:'M5 5h14v14H5z'};
 const clamp=v=>Math.min(1,Math.max(0,v));
 
-function R({l,v,min,max,step=1,on,fmt=x=>x}){return <label className="row"><span>{l}<b>{fmt(v)}</b></span><input type="range" min={min} max={max} step={step} value={v} onChange={e=>on(+e.target.value)}/></label>}
-function Chips({items,val,on}){return <div className="chips">{items.map(([k,n])=><button key={k} className={val===k?'on':''} onClick={()=>on(k)}>{n}</button>)}</div>}
+function R({l,v,min,max,step=1,on,fmt=x=>x,disabled}){return <label className="row"><span>{l}<b>{fmt(v)}</b></span><input type="range" disabled={disabled} min={min} max={max} step={step} value={v} onChange={e=>on(+e.target.value)}/></label>}
+function Chips({items,val,on}){return <div className="chips">{items.map(([k,n])=><button key={String(k)} className={val===k?'on':''} onClick={()=>on(k)}>{n}</button>)}</div>}
 function Icon({s,size=34}){return <svg viewBox="0 0 100 100" width={size} height={size}><path d={s.d} fill={s.stroke?'none':'currentColor'} stroke="currentColor" strokeWidth={s.stroke?7:0} strokeLinecap="round" strokeLinejoin="round"/></svg>}
 function Colors({val,on}){return <div className="swatches">{COLORS.map(c=><button key={c} title={c} style={{background:c}} className={val===c?'on':''} onClick={()=>on(c)}/>)}<input type="color" value={val} onChange={e=>on(e.target.value)} title="Custom colour"/></div>}
+function Tool({ic,label,on,onClick,badge,disabled}){return <button className={'tool'+(on?' on':'')} onClick={onClick} disabled={disabled}><span className="c"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={IC[ic]}/></svg>{badge!=null&&<em>{badge}</em>}</span><small>{label}</small></button>}
 
 export default function App(){
  const [img,setImg]=useState(null),[info,setInfo]=useState(null);
- const [shapes,setShapes]=useState([]),[past,setPast]=useState([]),[future,setFuture]=useState([]);
+ const [doc,setDoc]=useState({shapes:[],comp:DEF}),[past,setPast]=useState([]),[future,setFuture]=useState([]);
  const [sel,setSel]=useState(null),[catId,setCatId]=useState('decorative'),[variant,setVariant]=useState(null);
- const [S,setS]=useState({dist:'random',count:65,size:.045,sizeVar:true,color:'#ffffff',multi:false,opacity:.9,randRot:true,rotMin:0,rotMax:360});
+ const [S,setS]=useState({dist:'random',count:65,size:.045,sizeVar:true,color:'#ffffff',multi:false,opacity:.9,randRot:true,rotMin:0,rotMax:360,scope:'all'});
  const [blend,setBlend]=useState('source-over'),[zoom,setZoom]=useState(1),[orig,setOrig]=useState(false),[err,setErr]=useState('');
  const [ex,setEx]=useState({fmt:'png',size:'orig'}),[bs,setBs]=useState([800,600]),[over,setOver]=useState(false);
+ const [tool,setTool]=useState(null),[crop,setCrop]=useState(null);
  const cv=useRef(),box=useRef(),file=useRef(),url=useRef(),batch=useRef(0),last=useRef(null),snapT=useRef(0),drag=useRef(null);
+ const {shapes,comp}=doc,ecomp=orig?DEF:comp;
+ const [pw,ph]=img?dims(ecomp,img,1800):[1,1];
 
  useEffect(()=>{const ro=new ResizeObserver(()=>setBs([box.current.clientWidth,box.current.clientHeight]));ro.observe(box.current);return()=>ro.disconnect()},[]);
- useEffect(()=>{if(!img)return;const c=cv.current,W=Math.min(info.w,1800),H=Math.round(W*info.h/info.w);
-  if(c.width!==W||c.height!==H){c.width=W;c.height=H}draw(c.getContext('2d'),img,W,H,shapes,{blend,sel:orig?null:sel,hide:orig})},[img,shapes,sel,blend,orig,info,bs,zoom]);
+ useEffect(()=>{if(!img)return;const c=cv.current;if(c.width!==pw||c.height!==ph){c.width=pw;c.height=ph}
+  render(c.getContext('2d'),img,pw,ph,{shapes,comp:ecomp,blend,sel:orig?null:sel,hide:orig})},[img,doc,blend,orig,sel,pw,ph,bs,zoom]);
  useEffect(()=>{const h=e=>{if(shapes.length){e.preventDefault();e.returnValue=''}};addEventListener('beforeunload',h);return()=>removeEventListener('beforeunload',h)},[shapes.length]);
- useEffect(()=>{const k=e=>{if(/INPUT|TEXTAREA/.test(e.target.tagName))return;const m=e.ctrlKey||e.metaKey;
+ useEffect(()=>{const k=e=>{if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||crop)return;const m=e.ctrlKey||e.metaKey;
   if((e.key==='Delete'||e.key==='Backspace')&&sel){e.preventDefault();del()}
   if(m&&e.key==='z'){e.preventDefault();e.shiftKey?redo():undo()}if(m&&e.key==='y')redo()};
   addEventListener('keydown',k);return()=>removeEventListener('keydown',k)});
 
- const edit=(fn,soft)=>{if(!soft||Date.now()-snapT.current>600){setPast(p=>[...p,shapes]);setFuture([])}snapT.current=Date.now();setShapes(fn(shapes))};
- const undo=()=>{if(!past.length)return;setFuture(f=>[shapes,...f]);setShapes(past[past.length-1]);setPast(past.slice(0,-1));setSel(null)};
- const redo=()=>{if(!future.length)return;setPast(p=>[...p,shapes]);setShapes(future[0]);setFuture(future.slice(1));setSel(null)};
- const del=()=>{edit(sh=>sh.filter(s=>s.id!==sel));setSel(null)};
- const patchSel=p=>edit(sh=>sh.map(s=>s.id===sel?{...s,...p}:s),true);
+ // History covers shapes AND composition (crop, split, flip, align...).
+ const edit=(fn,soft)=>{if(!soft||Date.now()-snapT.current>600){setPast(p=>[...p,doc]);setFuture([])}snapT.current=Date.now();setDoc(fn(doc))};
+ const eS=(fn,soft)=>edit(d=>({...d,shapes:fn(d.shapes)}),soft);
+ const eC=(p,soft)=>edit(d=>({...d,comp:{...d.comp,...p}}),soft);
+ const undo=()=>{if(!past.length)return;setFuture(f=>[doc,...f]);setDoc(past[past.length-1]);setPast(past.slice(0,-1));setSel(null)};
+ const redo=()=>{if(!future.length)return;setPast(p=>[...p,doc]);setDoc(future[0]);setFuture(future.slice(1));setSel(null)};
+ const del=()=>{eS(sh=>sh.filter(s=>s.id!==sel));setSel(null)};
+ const patchSel=p=>eS(sh=>sh.map(s=>s.id===sel?{...s,...p}:s),true);
 
  const load=f=>{if(!f)return;
   if(!['image/jpeg','image/png','image/webp'].includes(f.type)){setErr('Unsupported format. Please use JPG, PNG or WebP.');return}
   const u=URL.createObjectURL(f),i=new Image();
-  i.onload=()=>{if(url.current)URL.revokeObjectURL(url.current);url.current=u;setImg(i);setInfo({w:i.naturalWidth,h:i.naturalHeight,name:f.name});setErr('');setZoom(1)};
+  i.onload=()=>{if(url.current)URL.revokeObjectURL(url.current);url.current=u;setImg(i);setInfo({w:i.naturalWidth,h:i.naturalHeight,name:f.name});setErr('');setZoom(1);
+   setDoc(d=>({...d,comp:{...d.comp,crop:null,ax:.5,ay:.5,zoom:1}}));setPast([]);setFuture([])};
   i.onerror=()=>{URL.revokeObjectURL(u);setErr('This image could not be read. Try another file.')};i.src=u};
  const newProject=()=>{if(shapes.length&&!confirm('Discard this project? Unsaved edits will be lost.'))return;
-  if(url.current)URL.revokeObjectURL(url.current);url.current=null;setImg(null);setInfo(null);setShapes([]);setPast([]);setFuture([]);setSel(null);last.current=null};
- const reset=()=>{if(shapes.length&&!confirm('Remove all shapes and return to the original photograph?'))return;edit(()=>[]);setSel(null);last.current=null;setOrig(false)};
+  if(url.current)URL.revokeObjectURL(url.current);url.current=null;setImg(null);setInfo(null);setDoc({shapes:[],comp:DEF});setPast([]);setFuture([]);setSel(null);last.current=null;setTool(null)};
+ const reset=()=>{if((shapes.length||comp!==DEF)&&!confirm('Remove all shapes and layout changes and return to the original photograph?'))return;
+  edit(()=>({shapes:[],comp:DEF}));setSel(null);last.current=null;setOrig(false)};
 
- const gen=(replace,SS=S)=>{if(!img)return;const cat=CATEGORIES.find(c=>c.id===catId),pool=variant?[BY_ID[variant]]:cat.shapes,b=++batch.current,old=last.current;
-  edit(sh=>[...(replace?sh.filter(s=>s.batch!==old):sh),...makeShapes(pool,SS.count,SS,b)]);last.current=b};
+ const gen=(replace,SS=S)=>{if(!img)return;setOrig(false);const cat=CATEGORIES.find(c=>c.id===catId),pool=variant?[BY_ID[variant]]:cat.shapes,b=++batch.current,old=last.current;
+  const [W,H]=dims(comp,img,1800),p=sections(comp,W,H).photo,rg=SS.scope==='photo'&&comp.split?{x:p.x/W,y:p.y/H,w:p.w/W,h:p.h/H}:undefined;
+  eS(sh=>[...(replace?sh.filter(s=>s.batch!==old):sh),...makeShapes(pool,SS.count,SS,b,rg)]);last.current=b};
  const set=(p,regen)=>{const n={...S,...p};setS(n);if(!img||last.current==null)return;
-  if(regen)gen(true,n);else edit(sh=>sh.map(s=>s.batch!==last.current?s:{...s,...('color' in p?{color:p.color}:{}),...('opacity' in p?{op:p.opacity}:{})}),true)};
+  if(regen)gen(true,n);else eS(sh=>sh.map(s=>s.batch!==last.current?s:{...s,...('color' in p?{color:p.color}:{}),...('opacity' in p?{op:p.opacity}:{})}),true)};
 
  const pos=e=>{const r=cv.current.getBoundingClientRect();return[(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,r.width]};
- const down=e=>{if(orig)return;const[x,y,w]=pos(e);const rad=s=>Math.max(s.size*info.w*.55,14*info.w/w);
-  const hit=[...shapes].reverse().find(s=>Math.hypot((x-s.x)*info.w,(y-s.y)*info.h)<=rad(s));
-  setSel(hit?hit.id:null);if(hit){edit(sh=>sh);drag.current={id:hit.id,dx:hit.x-x,dy:hit.y-y};e.currentTarget.setPointerCapture(e.pointerId)}};
- const move=e=>{const d=drag.current;if(!d)return;const[x,y]=pos(e);setShapes(sh=>sh.map(s=>s.id===d.id?{...s,x:clamp(x+d.dx),y:clamp(y+d.dy)}:s))};
+ const down=e=>{if(orig||!img)return;const[x,y,w]=pos(e),rad=s=>Math.max(s.size*pw*.55,14*pw/w);
+  const hit=[...shapes].reverse().find(s=>Math.hypot((x-s.x)*pw,(y-s.y)*ph)<=rad(s));setSel(hit?hit.id:null);
+  if(hit){edit(d=>d);drag.current={id:hit.id,dx:hit.x-x,dy:hit.y-y}}
+  else{const g=geom(comp,img,pw,ph),px=x*pw,py=y*ph,r=g.r;
+   if(px>=r.x&&px<=r.x+r.w&&py>=r.y&&py<=r.y+r.h&&(g.ox>.5||g.oy>.5)){edit(d=>d);drag.current={photo:true,x0:px,y0:py,ax:comp.ax,ay:comp.ay,g}}}
+  if(drag.current)e.currentTarget.setPointerCapture(e.pointerId)};
+ const move=e=>{const d=drag.current;if(!d)return;const[x,y]=pos(e);
+  if(d.photo){const ax=d.g.ox>.5?clamp(d.ax-(x*pw-d.x0)/d.g.ox):d.ax,ay=d.g.oy>.5?clamp(d.ay-(y*ph-d.y0)/d.g.oy):d.ay;setDoc(o=>({...o,comp:{...o.comp,ax,ay}}))}
+  else setDoc(o=>({...o,shapes:o.shapes.map(s=>s.id===d.id?{...s,x:clamp(x+d.dx),y:clamp(y+d.dy)}:s)}))};
 
- const exportImg=()=>{const long=ex.size==='orig'?Math.max(info.w,info.h):+ex.size,k=long/Math.max(info.w,info.h),W=Math.round(info.w*k),H=Math.round(info.h*k);
-  const c=document.createElement('canvas');c.width=W;c.height=H;draw(c.getContext('2d'),img,W,H,shapes,{blend});
+ const exportImg=()=>{const long=ex.size==='orig'?origLong(comp,img):+ex.size,[W,H]=dims(comp,img,long);
+  const c=document.createElement('canvas');c.width=W;c.height=H;render(c.getContext('2d'),img,W,H,{shapes,comp,blend});
   c.toBlob(b=>{if(!b){setErr('Your browser could not export at this size. Try a smaller resolution.');return}
    const u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=`scatter-studio.${ex.fmt==='jpeg'?'jpg':ex.fmt}`;a.click();setTimeout(()=>URL.revokeObjectURL(u),2000)},'image/'+ex.fmt,.92)};
 
+ const toggleSplit=()=>eC({split:!comp.split,...(!comp.split&&comp.canvas==='original'?{canvas:'portrait'}:{})});
+ const lay=comp.vertical?(comp.photoFirst?'L':'R'):(comp.photoFirst?'T':'B');
+ const g=img?geom(comp,img,pw,ph):null;
  const cat=CATEGORIES.find(c=>c.id===catId),cur=shapes.find(s=>s.id===sel);
- const fit=img?Math.min((bs[0]-40)/info.w,(bs[1]-40)/info.h):1;
+ const fit=img?Math.min((bs[0]-40)/pw,(bs[1]-40)/ph):1;
+ const T=(p)=><Tool disabled={!img} {...p}/>;
 
  return <div className="app">
   <header>
@@ -89,20 +116,48 @@ export default function App(){
      {cat.shapes.map(s=><button key={s.id} title={s.name} className={variant===s.id?'on':''} onClick={()=>setVariant(s.id)}><Icon s={s}/></button>)}</div>
     <button className="primary wide" disabled={!img} onClick={()=>gen(false)}>Apply Effect</button>
     <button className="wide" disabled={!img||last.current==null} onClick={()=>gen(true)}>Shuffle Shapes</button>
-    <small className="muted">Apply again with another category to layer several on one photo.</small>
+    <small className="muted">Apply again with another category to layer several on one composition.</small>
    </details>
    <p className="privacy">🔒 Your photos stay on your device. All editing happens locally in your browser.</p>
   </aside>
 
-  <main ref={box}>
-   {img?<canvas ref={cv} style={{width:info.w*fit*zoom,aspectRatio:`${info.w}/${info.h}`}} onPointerDown={down} onPointerMove={move} onPointerUp={()=>drag.current=null}/>
-   :<div className="empty"><h2>Your canvas is empty</h2><p>Upload a photograph to begin.</p><button className="primary" onClick={()=>file.current.click()}>Upload photo</button></div>}
-   {img&&<div className="bar">
-    <button onClick={undo} disabled={!past.length}>↶ Undo</button><button onClick={redo} disabled={!future.length}>↷ Redo</button><i/>
-    <button onClick={()=>setZoom(z=>Math.max(.25,z/1.25))}>−</button><span>{Math.round(zoom*100)}%</span><button onClick={()=>setZoom(z=>Math.min(6,z*1.25))}>+</button><button onClick={()=>setZoom(1)}>Fit</button><i/>
-    <button className={orig?'on':''} onClick={()=>setOrig(o=>!o)}>{orig?'Showing original':'Show original'}</button>
-    <button onClick={reset}>Clear</button></div>}
-  </main>
+  <section className="center">
+   <main ref={box}>
+    {img?<canvas ref={cv} style={{width:pw*fit*zoom,aspectRatio:`${pw}/${ph}`}} onPointerDown={down} onPointerMove={move} onPointerUp={()=>drag.current=null}/>
+    :<div className="empty"><h2>Your canvas is empty</h2><p>Upload a photograph to begin.</p><button className="primary" onClick={()=>file.current.click()}>Upload photo</button></div>}
+    {img&&<div className="bar">
+     <button onClick={undo} disabled={!past.length}>↶ Undo</button><button onClick={redo} disabled={!future.length}>↷ Redo</button><i/>
+     <button onClick={()=>setZoom(z=>Math.max(.25,z/1.25))}>−</button><span>{Math.round(zoom*100)}%</span><button onClick={()=>setZoom(z=>Math.min(6,z*1.25))}>+</button><button onClick={()=>setZoom(1)}>Fit</button><i/>
+     <button className={orig?'on':''} onClick={()=>setOrig(o=>!o)}>{orig?'Showing original':'Show original'}</button>
+     <button onClick={()=>{eS(()=>[]);setSel(null);last.current=null}}>Clear shapes</button></div>}
+   </main>
+
+   <div className="dock">
+    {tool==='split'&&<div className="pop">
+     <label className="check"><input type="checkbox" checked={comp.split} onChange={toggleSplit}/> Split composition</label>
+     <div><small className="muted">Layout</small><Chips items={LAYOUTS} val={comp.split?lay:null} on={k=>eC({split:true,vertical:k==='L'||k==='R',photoFirst:k==='L'||k==='T',...(comp.canvas==='original'?{canvas:'portrait'}:{})})}/></div>
+     <div><small className="muted">Ratio (left : right, or top : bottom)</small><Chips items={RATIOS} val={comp.ratio} on={v=>eC({ratio:v,split:true})}/>
+      <R l="Custom split position" v={comp.ratio} min={.15} max={.85} step={.01} on={v=>eC({ratio:v,split:true},true)} fmt={v=>Math.round(v*100)+'%'}/></div>
+     <div><small className="muted">Plain background</small><Colors val={comp.bg} on={c=>eC({bg:c})}/></div></div>}
+    {tool==='realign'&&<div className="pop">
+     <R l="Horizontal" v={comp.ax} min={0} max={1} step={.01} disabled={!g||g.ox<=.5} on={v=>eC({ax:v},true)} fmt={v=>Math.round(v*100)+'%'}/>
+     <R l="Vertical" v={comp.ay} min={0} max={1} step={.01} disabled={!g||g.oy<=.5} on={v=>eC({ay:v},true)} fmt={v=>Math.round(v*100)+'%'}/>
+     <R l="Photo zoom" v={comp.zoom} min={1} max={3} step={.01} on={v=>eC({zoom:v},true)} fmt={v=>v.toFixed(2)+'×'}/>
+     <div><button onClick={()=>eC({ax:.5,ay:.5})}>Centre photo</button> <button onClick={()=>eC({ax:.5,ay:.5,zoom:1})}>Reset</button>
+      <small className="muted">Tip: drag the photo directly on the canvas when it overflows its section.</small></div></div>}
+    <div className="dockrow">
+     {T({ic:'shapes',label:'Shapes',badge:shapes.length,onClick:()=>gen(false)})}
+     {T({ic:'crop',label:'Crop',onClick:()=>setCrop({preset:'free'})})}
+     <label className="tool"><span className="c sel"><select disabled={!img} value="" onChange={e=>e.target.value&&setCrop({preset:e.target.value})}><option value="">Aspect</option>{CROP_PRESETS.map(([k,n])=><option key={k} value={k}>{n}</option>)}</select></span><small>Aspect</small></label>
+     {T({ic:'flipH',label:'Flip H',on:comp.flipH,onClick:()=>eC({flipH:!comp.flipH})})}
+     {T({ic:'flipV',label:'Flip V',on:comp.flipV,onClick:()=>eC({flipV:!comp.flipV})})}
+     {T({ic:'split',label:'Split',on:comp.split||tool==='split',onClick:()=>setTool(tool==='split'?null:'split')})}
+     {T({ic:'realign',label:'Realign',on:tool==='realign',onClick:()=>setTool(tool==='realign'?null:'realign')})}
+     <i className="sep"/>
+     {[['original','Original'],['portrait','Portrait'],['landscape','Landscape'],['square','Square']].map(([k,n])=>T({key:k,ic:k,label:n,on:comp.canvas===k,onClick:()=>eC({canvas:k})}))}
+    </div>
+   </div>
+  </section>
 
   <aside className="right">
    {cur&&<details open><summary>Selected shape</summary>
@@ -125,10 +180,12 @@ export default function App(){
    <details open><summary>Rotation</summary>
     <label className="check"><input type="checkbox" checked={S.randRot} onChange={e=>set({randRot:e.target.checked},true)}/> Random rotation</label>
     {S.randRot&&<><R l="Min" v={S.rotMin} min={0} max={360} on={v=>set({rotMin:Math.min(v,S.rotMax)},true)} fmt={v=>v+'°'}/><R l="Max" v={S.rotMax} min={0} max={360} on={v=>set({rotMax:Math.max(v,S.rotMin)},true)} fmt={v=>v+'°'}/></>}</details>
-   <details open><summary>Distribution</summary><Chips items={DISTS} val={S.dist} on={d=>set({dist:d},true)}/></details>
+   <details open><summary>Distribution</summary><Chips items={DISTS} val={S.dist} on={d=>set({dist:d},true)}/>
+    <label className="check"><input type="checkbox" checked={S.scope==='all'} onChange={e=>set({scope:e.target.checked?'all':'photo'},true)}/> Scatter across the whole composition</label></details>
    <details open><summary>Export</summary>
     <Chips items={[['png','PNG'],['jpeg','JPEG'],['webp','WebP']]} val={ex.fmt} on={f=>setEx({...ex,fmt:f})}/>
     <Chips items={[['orig','Original'],['2048','2K'],['3840','4K']]} val={ex.size} on={s=>setEx({...ex,size:s})}/>
     <button className="primary wide" disabled={!img} onClick={exportImg}>Download</button></details>
   </aside>
+  {crop&&img&&<Crop img={img} crop={comp.crop} preset={crop.preset} onCancel={()=>setCrop(null)} onApply={c=>{eC({crop:c,ax:.5,ay:.5});setCrop(null)}}/>}
  </div>}
