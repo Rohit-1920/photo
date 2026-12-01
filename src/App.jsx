@@ -1,6 +1,6 @@
 import {useState,useRef,useEffect} from 'react';
 import {CATEGORIES,BY_ID} from './shapes.js';
-import {render,dims,geom,sections,origLong} from './render.js';
+import {render,dims,geom,sections,origLong,destOf} from './render.js';
 import {makeShapes} from './scatter.js';
 import Crop,{CROP_PRESETS} from './Crop.jsx';
 
@@ -11,7 +11,7 @@ const BLENDS=[['source-over','Normal'],['soft-light','Soft'],['overlay','Subtle'
 const DISTS=[['random','Random'],['cluster','Clustered'],['top','Top-heavy'],['bottom','Bottom-heavy'],['edge','Edge-focused'],['balanced','Balanced']];
 const RATIOS=[[.3,'30:70'],[.4,'40:60'],[.5,'50:50'],[.6,'60:40'],[.7,'70:30']];
 const LAYOUTS=[['L','Photo left'],['R','Photo right'],['T','Photo top'],['B','Photo bottom']];
-const DEF={split:false,canvas:'original',vertical:true,photoFirst:false,ratio:.5,bg:'#ffffff',flipH:false,flipV:false,ax:.5,ay:.5,zoom:1,crop:null};
+const DEF={split:false,canvas:'original',vertical:true,photoFirst:false,ratio:.5,bg:'#ffffff',flipH:false,flipV:false,ax:.5,ay:.5,zoom:1,crop:null,cutout:true};
 const IC={shapes:'M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.5l-5.4 3 1.2-6L3.3 9.3l6.1-.7z',crop:'M6 2v14h14M2 6h14v14',
  flipH:'M12 3v18M8 7l-5 5 5 5zM16 7l5 5-5 5z',flipV:'M3 12h18M7 8l5-5 5 5zM7 16l5 5 5-5z',split:'M3 4h18v16H3zM12 4v16',
  realign:'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3',
@@ -30,7 +30,7 @@ export default function App(){
  const [sel,setSel]=useState(null),[catId,setCatId]=useState('decorative'),[variant,setVariant]=useState(null);
  const [S,setS]=useState({dist:'random',count:65,size:.045,sizeVar:true,color:'#ffffff',multi:false,opacity:.9,randRot:true,rotMin:0,rotMax:360,scope:'all'});
  const [blend,setBlend]=useState('source-over'),[zoom,setZoom]=useState(1),[orig,setOrig]=useState(false),[err,setErr]=useState('');
- const [ex,setEx]=useState({fmt:'png',size:'orig'}),[bs,setBs]=useState([800,600]),[over,setOver]=useState(false);
+ const [ex,setEx]=useState({fmt:'png',size:'orig',transp:false}),[bs,setBs]=useState([800,600]),[over,setOver]=useState(false);
  const [tool,setTool]=useState(null),[crop,setCrop]=useState(null);
  const cv=useRef(),box=useRef(),file=useRef(),url=useRef(),batch=useRef(0),last=useRef(null),snapT=useRef(0),drag=useRef(null);
  const {shapes,comp}=doc,ecomp=orig?DEF:comp;
@@ -65,25 +65,32 @@ export default function App(){
  const reset=()=>{if((shapes.length||comp!==DEF)&&!confirm('Remove all shapes and layout changes and return to the original photograph?'))return;
   edit(()=>({shapes:[],comp:DEF}));setSel(null);last.current=null;setOrig(false)};
 
- const gen=(replace,SS=S)=>{if(!img)return;setOrig(false);const cat=CATEGORIES.find(c=>c.id===catId),pool=variant?[BY_ID[variant]]:cat.shapes,b=++batch.current,old=last.current;
-  const [W,H]=dims(comp,img,1800),p=sections(comp,W,H).photo,rg=SS.scope==='photo'&&comp.split?{x:p.x/W,y:p.y/H,w:p.w/W,h:p.h/H}:undefined;
-  eS(sh=>[...(replace?sh.filter(s=>s.batch!==old):sh),...makeShapes(pool,SS.count,SS,b,rg)]);last.current=b};
+ const gen=(replace,SS=S)=>{if(!img)return;setOrig(false);
+  let cm=comp;if(cm.cutout&&!cm.split)cm={...cm,split:true,canvas:cm.canvas==='original'?'portrait':cm.canvas};
+  const cat=CATEGORIES.find(c=>c.id===catId),pool=variant?[BY_ID[variant]]:cat.shapes,b=++batch.current,old=last.current;
+  const [W,H]=dims(cm,img,1800),p=sections(cm,W,H).photo,rg=cm.split&&(cm.cutout||SS.scope==='photo')?{x:p.x/W,y:p.y/H,w:p.w/W,h:p.h/H}:undefined;
+  edit(d=>({shapes:[...(replace?d.shapes.filter(s=>s.batch!==old):d.shapes),...makeShapes(pool,SS.count,SS,b,rg)],comp:cm}));last.current=b};
  const set=(p,regen)=>{const n={...S,...p};setS(n);if(!img||last.current==null)return;
   if(regen)gen(true,n);else eS(sh=>sh.map(s=>s.batch!==last.current?s:{...s,...('color' in p?{color:p.color}:{}),...('opacity' in p?{op:p.opacity}:{})}),true)};
 
  const pos=e=>{const r=cv.current.getBoundingClientRect();return[(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,r.width]};
- const down=e=>{if(orig||!img)return;const[x,y,w]=pos(e),rad=s=>Math.max(s.size*pw*.55,14*pw/w);
-  const hit=[...shapes].reverse().find(s=>Math.hypot((x-s.x)*pw,(y-s.y)*ph)<=rad(s));setSel(hit?hit.id:null);
-  if(hit){edit(d=>d);drag.current={id:hit.id,dx:hit.x-x,dy:hit.y-y}}
+ const cutOn=comp.split&&comp.cutout&&!orig;
+ const down=e=>{if(orig||!img)return;const[x,y,w]=pos(e),rad=s=>Math.max(s.size*pw*.55,14*pw/w);let hit=null;
+  for(const s of [...shapes].reverse()){
+   if(cutOn){const[dx,dy]=destOf(s,comp,pw,ph);if(Math.hypot((x-dx)*pw,(y-dy)*ph)<=rad(s)){hit={s,which:'dst',ox:dx-x,oy:dy-y};break}}
+   if(Math.hypot((x-s.x)*pw,(y-s.y)*ph)<=rad(s)){hit={s,which:'src',ox:s.x-x,oy:s.y-y};break}}
+  setSel(hit?hit.s.id:null);
+  if(hit){edit(d=>d);drag.current={id:hit.s.id,which:hit.which,ox:hit.ox,oy:hit.oy}}
   else{const g=geom(comp,img,pw,ph),px=x*pw,py=y*ph,r=g.r;
    if(px>=r.x&&px<=r.x+r.w&&py>=r.y&&py<=r.y+r.h&&(g.ox>.5||g.oy>.5)){edit(d=>d);drag.current={photo:true,x0:px,y0:py,ax:comp.ax,ay:comp.ay,g}}}
   if(drag.current)e.currentTarget.setPointerCapture(e.pointerId)};
+ // Dragging a hole re-extracts the photo under it (piece follows); dragging a piece only moves its destination. Hole and piece can never desync.
  const move=e=>{const d=drag.current;if(!d)return;const[x,y]=pos(e);
   if(d.photo){const ax=d.g.ox>.5?clamp(d.ax-(x*pw-d.x0)/d.g.ox):d.ax,ay=d.g.oy>.5?clamp(d.ay-(y*ph-d.y0)/d.g.oy):d.ay;setDoc(o=>({...o,comp:{...o.comp,ax,ay}}))}
-  else setDoc(o=>({...o,shapes:o.shapes.map(s=>s.id===d.id?{...s,x:clamp(x+d.dx),y:clamp(y+d.dy)}:s)}))};
+  else setDoc(o=>({...o,shapes:o.shapes.map(s=>s.id!==d.id?s:d.which==='dst'?{...s,dx:clamp(x+d.ox),dy:clamp(y+d.oy),pin:true}:{...s,x:clamp(x+d.ox),y:clamp(y+d.oy)})}))};
 
  const exportImg=()=>{const long=ex.size==='orig'?origLong(comp,img):+ex.size,[W,H]=dims(comp,img,long);
-  const c=document.createElement('canvas');c.width=W;c.height=H;render(c.getContext('2d'),img,W,H,{shapes,comp,blend});
+  const c=document.createElement('canvas');c.width=W;c.height=H;render(c.getContext('2d'),img,W,H,{shapes,comp,blend,noBg:ex.transp&&ex.fmt!=='jpeg'});
   c.toBlob(b=>{if(!b){setErr('Your browser could not export at this size. Try a smaller resolution.');return}
    const u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=`scatter-studio.${ex.fmt==='jpeg'?'jpg':ex.fmt}`;a.click();setTimeout(()=>URL.revokeObjectURL(u),2000)},'image/'+ex.fmt,.92)};
 
@@ -135,6 +142,7 @@ export default function App(){
    <div className="dock">
     {tool==='split'&&<div className="pop">
      <label className="check"><input type="checkbox" checked={comp.split} onChange={toggleSplit}/> Split composition</label>
+     <label className="check"><input type="checkbox" checked={comp.cutout} onChange={e=>eC({cutout:e.target.checked})}/> Photo cutouts (shapes are cut from the photo and moved to the plain area)</label>
      <div><small className="muted">Layout</small><Chips items={LAYOUTS} val={comp.split?lay:null} on={k=>eC({split:true,vertical:k==='L'||k==='R',photoFirst:k==='L'||k==='T',...(comp.canvas==='original'?{canvas:'portrait'}:{})})}/></div>
      <div><small className="muted">Ratio (left : right, or top : bottom)</small><Chips items={RATIOS} val={comp.ratio} on={v=>eC({ratio:v,split:true})}/>
       <R l="Custom split position" v={comp.ratio} min={.15} max={.85} step={.01} on={v=>eC({ratio:v,split:true},true)} fmt={v=>Math.round(v*100)+'%'}/></div>
@@ -160,11 +168,12 @@ export default function App(){
   </section>
 
   <aside className="right">
+   <details open><summary>Effect mode</summary><label className="check"><input type="checkbox" checked={comp.cutout} onChange={e=>eC({cutout:e.target.checked})}/> Photo cutout &amp; transfer</label><small className="muted">{comp.cutout?'Each shape becomes a real hole in the photo and a photo-filled piece in the plain area. Colour is not used.':'Solid decorative shapes (colour, blending).'}</small></details>
    {cur&&<details open><summary>Selected shape</summary>
     <R l="Size" v={cur.size} min={.01} max={.3} step={.002} on={v=>patchSel({size:v})} fmt={v=>(v*100).toFixed(1)+'%'}/>
     <R l="Rotation" v={Math.round(cur.rot)} min={-180} max={360} on={v=>patchSel({rot:v})} fmt={v=>v+'°'}/>
     <R l="Opacity" v={cur.op} min={0} max={1} step={.01} on={v=>patchSel({op:v})} fmt={v=>Math.round(v*100)+'%'}/>
-    <Colors val={cur.color} on={c=>patchSel({color:c})}/><button className="wide danger" onClick={del}>Remove shape</button></details>}
+    <Colors val={cur.color} on={c=>patchSel({color:c})}/>{cutOn&&cur.pin&&<button className="wide" onClick={()=>patchSel({pin:false})}>Re-link piece to its hole</button>}<button className="wide danger" onClick={del}>Remove shape</button></details>}
    <details open><summary>Density & count</summary>
     <Chips items={DENS.map(([n,c])=>[c,n])} val={S.count} on={c=>set({count:c},true)}/>
     <R l="Shape count" v={S.count} min={1} max={400} on={v=>set({count:v},true)}/></details>
@@ -181,10 +190,11 @@ export default function App(){
     <label className="check"><input type="checkbox" checked={S.randRot} onChange={e=>set({randRot:e.target.checked},true)}/> Random rotation</label>
     {S.randRot&&<><R l="Min" v={S.rotMin} min={0} max={360} on={v=>set({rotMin:Math.min(v,S.rotMax)},true)} fmt={v=>v+'°'}/><R l="Max" v={S.rotMax} min={0} max={360} on={v=>set({rotMax:Math.max(v,S.rotMin)},true)} fmt={v=>v+'°'}/></>}</details>
    <details open><summary>Distribution</summary><Chips items={DISTS} val={S.dist} on={d=>set({dist:d},true)}/>
-    <label className="check"><input type="checkbox" checked={S.scope==='all'} onChange={e=>set({scope:e.target.checked?'all':'photo'},true)}/> Scatter across the whole composition</label></details>
+    <label className="check"><input type="checkbox" checked={S.scope==='all'&&!comp.cutout} disabled={comp.cutout} onChange={e=>set({scope:e.target.checked?'all':'photo'},true)}/> Scatter across the whole composition</label></details>
    <details open><summary>Export</summary>
     <Chips items={[['png','PNG'],['jpeg','JPEG'],['webp','WebP']]} val={ex.fmt} on={f=>setEx({...ex,fmt:f})}/>
     <Chips items={[['orig','Original'],['2048','2K'],['3840','4K']]} val={ex.size} on={s=>setEx({...ex,size:s})}/>
+    <label className="check"><input type="checkbox" checked={ex.transp} onChange={e=>setEx({...ex,transp:e.target.checked})}/> Transparent background (PNG/WebP)</label>
     <button className="primary wide" disabled={!img} onClick={exportImg}>Download</button></details>
   </aside>
   {crop&&img&&<Crop img={img} crop={comp.crop} preset={crop.preset} onCancel={()=>setCrop(null)} onApply={c=>{eC({crop:c,ax:.5,ay:.5});setCrop(null)}}/>}
