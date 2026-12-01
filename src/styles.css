@@ -3,7 +3,7 @@
 header{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;background:#fff;border-radius:16px;padding:10px 18px;box-shadow:0 1px 8px #0001}
 .logo b{font-size:18px;letter-spacing:.3px}.logo small{display:block;color:#8a857d}.top{display:flex;gap:8px}
 aside{background:#fff;border-radius:16px;padding:12px;overflow:auto;box-shadow:0 1px 8px #0001}
-main{position:relative;display:flex;overflow:auto;background:#e9e5de;border-radius:16px;padding:20px 20px 64px}
+main{position:relative;flex:1;min-height:0;display:flex;overflow:auto;background:#e9e5de;border-radius:16px;padding:20px 20px 64px}
 canvas{margin:auto;flex:none;border-radius:6px;box-shadow:0 8px 30px #0003;cursor:crosshair;touch-action:none;background:#fff}
 button{font:inherit;border:1px solid #ddd8cf;background:#fff;border-radius:10px;padding:6px 12px;cursor:pointer;transition:.15s;color:inherit}
 button:hover:not(:disabled){background:#f4f1ec}button:disabled{opacity:.45;cursor:default}
@@ -18,4 +18,23 @@ details{border-bottom:1px solid #eee;padding:8px 0}summary{cursor:pointer;font-w
 .check{display:flex;gap:8px;margin:6px 0}.muted{color:#8a857d;display:block;margin-top:6px}.err{color:#c0392b}.privacy{font-size:12px;color:#6b665e;background:#f4f1ec;border-radius:10px;padding:8px}
 .bar{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;gap:6px;align-items:center;background:#fffd;backdrop-filter:blur(6px);padding:6px 10px;border-radius:14px;box-shadow:0 2px 12px #0002;flex-wrap:wrap;justify-content:center;max-width:95%}
 .bar i{width:1px;height:20px;background:#ddd}.empty{margin:auto;text-align:center;color:#6b665e}
-@media(max-width:900px){.app{display:flex;flex-direction:column;height:auto}main{order:1;height:70vh}.left{order:2}.right{order:3}}
+
+
+.center{display:flex;flex-direction:column;gap:10px;min-height:0;min-width:0}
+.dock{background:#fff;border-radius:16px;padding:10px 12px;box-shadow:0 1px 8px #0001}
+.dockrow{display:flex;gap:10px;align-items:flex-start;justify-content:center;flex-wrap:wrap}
+.pop{border-bottom:1px solid #eee;margin-bottom:10px;padding-bottom:8px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:4px 18px;max-height:34vh;overflow:auto}
+.tool{display:flex;flex-direction:column;align-items:center;gap:3px;border:0;background:none;padding:2px 4px;color:#111;cursor:pointer}
+.tool .c{position:relative;width:42px;height:42px;border-radius:50%;border:1px solid #ccc;display:grid;place-items:center;background:#fff;transition:.15s}
+.tool:hover:not(:disabled) .c{border-color:#111}.tool.on .c{background:#111;color:#fff;border-color:#111}.tool:disabled{opacity:.4}
+.tool small{font-size:11px;color:#6b665e}.tool em{position:absolute;top:-4px;right:-4px;background:#6366f1;color:#fff;border-radius:9px;font:600 10px/16px system-ui;min-width:16px;padding:0 3px;text-align:center}
+.tool .sel select{width:34px;height:34px;opacity:0;position:absolute;inset:4px;cursor:pointer}.tool .sel::after{content:"⌖";font-size:18px;pointer-events:none}
+.sep{width:1px;height:42px;background:#ddd;margin:0 4px}
+.modal{position:fixed;inset:0;background:#000a;z-index:50;display:grid;place-items:center;overflow:auto}
+.mbox{background:#fff;border-radius:16px;padding:14px;max-width:96vw;display:flex;flex-direction:column;gap:6px}
+.cwrap{position:relative;overflow:hidden;user-select:none;touch-action:none;align-self:center}.cwrap img{display:block}
+.cbox{position:absolute;box-shadow:0 0 0 9999px #0008;border:2px solid #fff;cursor:move}.cbox.pan{cursor:grab}
+.cbox i{position:absolute;background:#fff6;pointer-events:none}.g1,.g2{width:1px;top:0;bottom:0}.g3,.g4{height:1px;left:0;right:0}.g1{left:33.3%}.g2{left:66.6%}.g3{top:33.3%}.g4{top:66.6%}
+.hd{position:absolute;width:16px;height:16px;background:#fff;border:2px solid #6366f1;border-radius:4px;transform:translate(-50%,-50%);touch-action:none}
+.mfoot{display:flex;gap:8px;justify-content:flex-end;align-items:center}.mfoot small{margin-right:auto}
+@media(max-width:900px){.app{display:flex;flex-direction:column;height:auto}.center{order:1}main{height:62vh;flex:none}.left{order:2}.right{order:3}}
