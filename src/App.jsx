@@ -16,6 +16,7 @@ const IC={shapes:'M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.5l-5.4 3 1.2-6L3.3 9.3
  flipH:'M12 3v18M8 7l-5 5 5 5zM16 7l5 5-5 5z',flipV:'M3 12h18M7 8l5-5 5 5zM7 16l5 5 5-5z',split:'M3 4h18v16H3zM12 4v16',
  realign:'M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3',
  original:'M4 5h16v14H4zM7 16l3-4 3 3 2-2 3 3',portrait:'M7 3h10v18H7z',landscape:'M3 7h18v10H3z',square:'M5 5h14v14H5z'};
+const MOB=typeof matchMedia!=='undefined'&&matchMedia('(max-width:767px)').matches; // settings start collapsed on phones
 const clamp=v=>Math.min(1,Math.max(0,v));
 
 function R({l,v,min,max,step=1,on,fmt=x=>x,disabled}){return <label className="row"><span>{l}<b>{fmt(v)}</b></span><input type="range" disabled={disabled} min={min} max={max} step={step} value={v} onChange={e=>on(+e.target.value)}/></label>}
@@ -98,14 +99,16 @@ export default function App(){
  const lay=comp.vertical?(comp.photoFirst?'L':'R'):(comp.photoFirst?'T':'B');
  const g=img?geom(comp,img,pw,ph):null;
  const cat=CATEGORIES.find(c=>c.id===catId),cur=shapes.find(s=>s.id===sel);
- const fit=img?Math.min((bs[0]-40)/pw,(bs[1]-40)/ph):1;
+ const mobile=typeof innerWidth!=='undefined'&&innerWidth<768,pad=bs[0]<500?16:40,
+  fit=img?Math.min((bs[0]-pad)/pw,(mobile?innerHeight*.72:bs[1]-pad)/ph):1;
+ const mobScroll=()=>{if(innerWidth<768)setTimeout(()=>box.current&&box.current.scrollIntoView({behavior:'smooth',block:'nearest'}),60)};
  const T=(p)=><Tool disabled={!img} {...p}/>;
 
  return <div className="app">
   <header>
    <div className="logo"><b>✦ Scatter Studio</b><small>Turn ordinary photographs into little pieces of art.</small></div>
-   <div className="top"><button onClick={newProject}>New Project</button><button onClick={reset} disabled={!img}>Reset</button>
-    <button className="primary" onClick={exportImg} disabled={!img}>Download Image</button></div>
+   <div className="top"><button onClick={newProject}>New<span className="xl"> Project</span></button><button onClick={reset} disabled={!img}>Reset</button>
+    <button className="primary" onClick={exportImg} disabled={!img}>⬇ Download<span className="xl"> Image</span></button></div>
   </header>
 
   <aside className="left">
@@ -121,8 +124,8 @@ export default function App(){
     <Chips items={CATEGORIES.map(c=>[c.id,c.name])} val={catId} on={k=>{setCatId(k);setVariant(null)}}/>
     <div className="grid"><button className={!variant?'on':''} onClick={()=>setVariant(null)}>All</button>
      {cat.shapes.map(s=><button key={s.id} title={s.name} className={variant===s.id?'on':''} onClick={()=>setVariant(s.id)}><Icon s={s}/></button>)}</div>
-    <button className="primary wide" disabled={!img} onClick={()=>gen(false)}>Apply Effect</button>
-    <button className="wide" disabled={!img||last.current==null} onClick={()=>gen(true)}>Shuffle Shapes</button>
+    <button className="primary wide" disabled={!img} onClick={()=>{gen(false);mobScroll()}}>Apply Effect</button>
+    <button className="wide" disabled={!img||last.current==null} onClick={()=>{gen(true);mobScroll()}}>Shuffle Shapes</button>
     <small className="muted">Apply again with another category to layer several on one composition.</small>
    </details>
    <p className="privacy">🔒 Your photos stay on your device. All editing happens locally in your browser.</p>
@@ -133,10 +136,10 @@ export default function App(){
     {img?<canvas ref={cv} style={{width:pw*fit*zoom,aspectRatio:`${pw}/${ph}`}} onPointerDown={down} onPointerMove={move} onPointerUp={()=>drag.current=null}/>
     :<div className="empty"><h2>Your canvas is empty</h2><p>Upload a photograph to begin.</p><button className="primary" onClick={()=>file.current.click()}>Upload photo</button></div>}
     {img&&<div className="bar">
-     <button onClick={undo} disabled={!past.length}>↶ Undo</button><button onClick={redo} disabled={!future.length}>↷ Redo</button><i/>
-     <button onClick={()=>setZoom(z=>Math.max(.25,z/1.25))}>−</button><span>{Math.round(zoom*100)}%</span><button onClick={()=>setZoom(z=>Math.min(6,z*1.25))}>+</button><button onClick={()=>setZoom(1)}>Fit</button><i/>
-     <button className={orig?'on':''} onClick={()=>setOrig(o=>!o)}>{orig?'Showing original':'Show original'}</button>
-     <button onClick={()=>{eS(()=>[]);setSel(null);last.current=null}}>Clear shapes</button></div>}
+     <button className="b3" onClick={undo} disabled={!past.length}>↶ Undo</button><button className="b3" onClick={redo} disabled={!future.length}>↷ Redo</button><i/>
+     <button className="b1" aria-label="Zoom out" onClick={()=>setZoom(z=>Math.max(.25,z/1.25))}>−</button><span className="b2 pct">{Math.round(zoom*100)}%</span><button className="b1" aria-label="Zoom in" onClick={()=>setZoom(z=>Math.min(6,z*1.25))}>+</button><button className="b2" onClick={()=>setZoom(1)}>⤢ Fit</button><i/>
+     <button className={(orig?'on ':'')+'b3'} onClick={()=>setOrig(o=>!o)}>{orig?'👁 Showing original':'👁 Show original'}</button>
+     {sel&&<button className="b6 danger" onClick={del}>🗑 Delete selected shape</button>}<button className="b3" onClick={()=>{eS(()=>[]);setSel(null);last.current=null}}>✕ Clear shapes</button></div>}
    </main>
 
    <div className="dock">
@@ -168,28 +171,28 @@ export default function App(){
   </section>
 
   <aside className="right">
-   <details open><summary>Effect mode</summary><label className="check"><input type="checkbox" checked={comp.cutout} onChange={e=>eC({cutout:e.target.checked})}/> Photo cutout &amp; transfer</label><small className="muted">{comp.cutout?'Each shape becomes a real hole in the photo and a photo-filled piece in the plain area. Colour is not used.':'Solid decorative shapes (colour, blending).'}</small></details>
-   {cur&&<details open><summary>Selected shape</summary>
+   <details open className="effp"><summary>Effect mode</summary><label className="check"><input type="checkbox" checked={comp.cutout} onChange={e=>eC({cutout:e.target.checked})}/> Photo cutout &amp; transfer</label><small className="muted">{comp.cutout?'Each shape becomes a real hole in the photo and a photo-filled piece in the plain area. Colour is not used.':'Solid decorative shapes (colour, blending).'}</small></details>
+   {cur&&<details open className="selp"><summary>Selected shape</summary>
     <R l="Size" v={cur.size} min={.01} max={.3} step={.002} on={v=>patchSel({size:v})} fmt={v=>(v*100).toFixed(1)+'%'}/>
     <R l="Rotation" v={Math.round(cur.rot)} min={-180} max={360} on={v=>patchSel({rot:v})} fmt={v=>v+'°'}/>
     <R l="Opacity" v={cur.op} min={0} max={1} step={.01} on={v=>patchSel({op:v})} fmt={v=>Math.round(v*100)+'%'}/>
     <Colors val={cur.color} on={c=>patchSel({color:c})}/>{cutOn&&cur.pin&&<button className="wide" onClick={()=>patchSel({pin:false})}>Re-link piece to its hole</button>}<button className="wide danger" onClick={del}>Remove shape</button></details>}
-   <details open><summary>Density & count</summary>
+   <details open={!MOB}><summary>Density & count</summary>
     <Chips items={DENS.map(([n,c])=>[c,n])} val={S.count} on={c=>set({count:c},true)}/>
     <R l="Shape count" v={S.count} min={1} max={400} on={v=>set({count:v},true)}/></details>
-   <details open><summary>Size</summary>
+   <details open={!MOB}><summary>Size</summary>
     <Chips items={SIZES.map(([n,v])=>[v,n])} val={S.size} on={v=>set({size:v},true)}/>
     <R l="Custom size" v={S.size} min={.01} max={.15} step={.001} on={v=>set({size:v},true)} fmt={v=>(v*100).toFixed(1)+'%'}/>
     <label className="check"><input type="checkbox" checked={S.sizeVar} onChange={e=>set({sizeVar:e.target.checked},true)}/> Random size variation</label></details>
-   <details open><summary>Colour & opacity</summary>
+   <details open={!MOB}><summary>Colour & opacity</summary>
     <Colors val={S.color} on={c=>set({color:c,multi:false})}/>
     <label className="check"><input type="checkbox" checked={S.multi} onChange={e=>set({multi:e.target.checked},true)}/> Multi-colour</label>
     <R l="Opacity" v={S.opacity} min={0} max={1} step={.01} on={v=>set({opacity:v})} fmt={v=>Math.round(v*100)+'%'}/>
     <small className="muted">Background blending</small><Chips items={BLENDS} val={blend} on={setBlend}/></details>
-   <details open><summary>Rotation</summary>
+   <details open={!MOB}><summary>Rotation</summary>
     <label className="check"><input type="checkbox" checked={S.randRot} onChange={e=>set({randRot:e.target.checked},true)}/> Random rotation</label>
     {S.randRot&&<><R l="Min" v={S.rotMin} min={0} max={360} on={v=>set({rotMin:Math.min(v,S.rotMax)},true)} fmt={v=>v+'°'}/><R l="Max" v={S.rotMax} min={0} max={360} on={v=>set({rotMax:Math.max(v,S.rotMin)},true)} fmt={v=>v+'°'}/></>}</details>
-   <details open><summary>Distribution</summary><Chips items={DISTS} val={S.dist} on={d=>set({dist:d},true)}/>
+   <details open={!MOB}><summary>Distribution</summary><Chips items={DISTS} val={S.dist} on={d=>set({dist:d},true)}/>
     <label className="check"><input type="checkbox" checked={S.scope==='all'&&!comp.cutout} disabled={comp.cutout} onChange={e=>set({scope:e.target.checked?'all':'photo'},true)}/> Scatter across the whole composition</label></details>
    <details open><summary>Export</summary>
     <Chips items={[['png','PNG'],['jpeg','JPEG'],['webp','WebP']]} val={ex.fmt} on={f=>setEx({...ex,fmt:f})}/>
