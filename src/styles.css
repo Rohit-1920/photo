@@ -1,5 +1,5 @@
 *{box-sizing:border-box}body{margin:0;font:14px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;background:#f4f1ec;color:#2b2926}
-.app{display:grid;grid-template-columns:270px 1fr 290px;grid-template-rows:auto 1fr;height:100vh;gap:12px;padding:12px}
+.app{display:grid;grid-template-columns:270px 1fr 290px;grid-template-rows:auto 1fr;height:100vh;height:100dvh;gap:12px;padding:12px}
 header{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;background:#fff;border-radius:16px;padding:10px 18px;box-shadow:0 1px 8px #0001}
 .logo b{font-size:18px;letter-spacing:.3px}.logo small{display:block;color:#8a857d}.top{display:flex;gap:8px}
 aside{background:#fff;border-radius:16px;padding:12px;overflow:auto;box-shadow:0 1px 8px #0001}
@@ -37,4 +37,51 @@ details{border-bottom:1px solid #eee;padding:8px 0}summary{cursor:pointer;font-w
 .cbox i{position:absolute;background:#fff6;pointer-events:none}.g1,.g2{width:1px;top:0;bottom:0}.g3,.g4{height:1px;left:0;right:0}.g1{left:33.3%}.g2{left:66.6%}.g3{top:33.3%}.g4{top:66.6%}
 .hd{position:absolute;width:16px;height:16px;background:#fff;border:2px solid #6366f1;border-radius:4px;transform:translate(-50%,-50%);touch-action:none}
 .mfoot{display:flex;gap:8px;justify-content:flex-end;align-items:center}.mfoot small{margin-right:auto}
-@media(max-width:900px){.app{display:flex;flex-direction:column;height:auto}.center{order:1}main{height:62vh;flex:none}.left{order:2}.right{order:3}}
+/* ---------- Tablet (768-1023px): compact 3-column, collapsible panels ---------- */
+@media(max-width:1023px){
+ .app{grid-template-columns:220px 1fr 240px;gap:8px;padding:8px}
+ aside{padding:10px}.logo small{display:none}.grid{grid-template-columns:repeat(3,1fr)}
+ .dockrow{gap:6px}
+}
+/* ---------- Mobile (<768px): dedicated single-column editor, normal page scroll ---------- */
+@media(max-width:767px){
+ html,body{overflow-x:hidden;overscroll-behavior-x:none}
+ .app{display:flex;flex-direction:column;height:auto;min-height:100dvh;gap:10px;
+  padding:8px max(8px,env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}
+ .app>*{min-width:0}
+ /* header: logo + New / Reset / Download, wraps instead of overflowing */
+ header{order:0;flex-wrap:wrap;gap:6px 8px;padding:8px 10px;border-radius:14px}
+ .logo b{font-size:16px}.logo small{display:none}
+ .top{margin-left:auto;gap:6px}.top button{min-height:40px;padding:0 11px;font-size:13px}.xl{display:none}
+ /* sidebars dissolve into ordered, collapsible cards */
+ aside.left,aside.right{display:contents}
+ .app details{background:#fff;border-radius:14px;padding:10px 12px;border-bottom:0;box-shadow:0 1px 6px #0001}
+ summary{padding:4px 0;margin-bottom:6px}
+ aside.left>details:nth-of-type(1){order:10}      /* 2. photo upload */
+ .center{order:20;gap:8px}                        /* 3-5. canvas, canvas controls, composition toolbar */
+ .selp{order:25}                                  /* selected shape */
+ aside.left>details:nth-of-type(2){order:30}      /* shape library */
+ .effp{order:35}
+ aside.right>details{order:40}                    /* 6. customization */
+ aside.right>details:last-of-type{order:50}       /* 7. export */
+ .privacy{order:90;font-size:11px;padding:6px 10px}
+ /* canvas: full width, real aspect ratio, controls BELOW it (never overlapping) */
+ main{flex:none;height:auto;display:flex;flex-direction:column;align-items:center;gap:8px;padding:8px;overflow-x:auto;border-radius:14px}
+ canvas{margin:0 auto;max-width:none}
+ .empty{padding:28px 8px}
+ .bar{position:static;transform:none;left:auto;bottom:auto;width:100%;max-width:none;display:grid;grid-template-columns:repeat(6,1fr);gap:6px;padding:6px;background:#fff;border-radius:12px;box-shadow:none;backdrop-filter:none}
+ .bar i{display:none}.bar button{min-height:44px;padding:4px 6px;font-size:13px}.bar .pct{display:grid;place-items:center;font-weight:600;font-size:13px}
+ .b1{grid-column:span 1}.b2{grid-column:span 2}.b3{grid-column:span 3}.b6{grid-column:span 6}
+ /* composition toolbar: equal 44px+ targets, smooth horizontal scroll */
+ .dock{padding:8px}.pop{max-height:none;overflow:visible;grid-template-columns:1fr}
+ .dockrow{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;gap:6px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;padding-bottom:4px}
+ .tool{flex:none;width:66px;scroll-snap-align:start}.tool .c{width:46px;height:46px}.tool small{font-size:11px}.sep{flex:none}
+ /* touch-friendly controls */
+ button,.chips button{min-height:40px}.chips{gap:6px}
+ input[type=range]{height:32px}input,select{font-size:16px}
+ .swatches{gap:8px}.swatches button{width:34px;height:34px}.swatches input{width:40px;height:36px}
+ aside.left .chips{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}aside.left .chips button{flex:none}
+ .grid{grid-template-columns:repeat(auto-fill,minmax(56px,1fr))}.grid button{min-height:52px}
+ .drop{padding:22px}
+ .mbox{max-height:96dvh;overflow:auto;padding:10px}.hd{width:26px;height:26px}
+}
